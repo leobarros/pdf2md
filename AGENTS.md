@@ -64,7 +64,9 @@ Requisitos permanentes para a imagem:
 - `make container-scan` deve passar para HIGH/CRITICAL corrigíveis;
 - os arquivos Compose devem consumir a imagem publicada no Docker Hub
   `docker.io/nickolback/pdf2md:latest`, sem build local;
-- `make container-push` publica o manifesto multi-arquitetura nesse destino.
+- `make container-push` publica o manifesto multi-arquitetura nesse destino;
+- o workflow de CI publica `latest` e `sha-<short-sha>` na `main` somente
+  depois de build, testes e scan passarem.
 
 Limitação técnica registrada: **não há suporte a 32 bits**. O PyMuPDF não
 publica wheels Linux para i386/i686/armv7 e as imagens Chainguard são apenas

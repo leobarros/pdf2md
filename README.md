@@ -25,8 +25,10 @@ pdf2md/
 │   ├── scan-container.sh  # scan Trivy + limpeza
 │   └── test-container.sh  # smoke test + limpeza automática
 ├── .github/workflows/
-│   ├── container.yml      # CI multi-arquitetura + scan
+│   ├── container.yml      # CI multi-arquitetura, scan e push
 │   └── dockerhub-description.yml  # README -> Docker Hub
+├── docs/
+│   └── dockerhub.md       # configuração do README/secrets no Hub
 ├── THIRD_PARTY_NOTICES.md # licenças dos componentes da imagem
 ├── AGENTS.md              # políticas permanentes do projeto
 └── README.md
@@ -517,39 +519,39 @@ nada. Para usar outra conta ou tag:
 make container-push CONTAINER_IMAGE=docker.io/outra-conta/pdf2md:latest
 ```
 
+### Tags publicadas pelo GitHub Actions
+
+O workflow [.github/workflows/container.yml](.github/workflows/container.yml)
+publica automaticamente no Docker Hub a cada push para `main`:
+
+```text
+docker.io/nickolback/pdf2md:latest
+docker.io/nickolback/pdf2md:sha-<short-sha>
+```
+
+- `latest` é móvel e aponta para o último push da `main`;
+- `sha-<short-sha>` identifica o commit exato (7 caracteres);
+- o label OCI `org.opencontainers.image.revision` contém o SHA completo;
+- pull requests executam build/test/scan, mas **não** publicam;
+- o workflow manual (`workflow_dispatch`) publica somente se rodar na `main`;
+- as imagens são multi-arquitetura `linux/amd64` + `linux/arm64`.
+
+Para usar uma imagem presa a um commit:
+
+```bash
+docker pull docker.io/nickolback/pdf2md:sha-abc1234
+
+PDF2MD_IMAGE=docker.io/nickolback/pdf2md:sha-abc1234 \
+  docker compose pull
+```
+
+O workflow usa os secrets `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN` já
+configurados. O `latest` só é sobrescrito após os testes e o scan passarem.
+
 ### README no Docker Hub
 
-O Docker Hub não sincroniza automaticamente o README do GitHub. Este projeto
-inclui o workflow
-[.github/workflows/dockerhub-description.yml](.github/workflows/dockerhub-description.yml),
-que envia o `README.md` para a **Overview** e atualiza a descrição curta do
-repositório `nickolback/pdf2md`.
-
-Configuração, uma única vez:
-
-1. Crie um Personal Access Token no Docker Hub em
-   <https://hub.docker.com/settings/security>. Use permissões de leitura,
-   escrita e exclusão, conforme exigido pela API de descrição.
-2. No GitHub, abra **Settings → Secrets and variables → Actions** e crie:
-   - `DOCKERHUB_USERNAME` = `nickolback`
-   - `DOCKERHUB_TOKEN` = o PAT criado
-3. Faça commit/push do workflow. Ele roda automaticamente quando o
-   `README.md` mudar na branch `main`.
-4. Para a primeira sincronização, execute manualmente em **Actions →
-   dockerhub-description → Run workflow**.
-
-O workflow usa a action
-[`peter-evans/dockerhub-description`](https://github.com/peter-evans/dockerhub-description)
-fixada por commit SHA e habilita `enable-url-completion`, para que links
-relativos do README funcionem na página do Docker Hub.
-
-O token fica somente nos Secrets do GitHub; nunca o coloque no repositório.
-O Docker Hub atualiza a página após o job terminar.
-
-O limite da Overview do Docker Hub é de 25.000 bytes. Este README tem cerca de
-23 KB; se ele crescer além do limite, a action trunca o conteúdo e emite um
-aviso. Nesse caso, crie um `DOCKERHUB.md` mais curto e altere
-`readme-filepath` no workflow.
+A sincronização do README e a configuração dos secrets estão documentadas em
+[docs/dockerhub.md](docs/dockerhub.md).
 
 ### Execução direta
 
