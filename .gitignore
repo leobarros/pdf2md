@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# pdf2md - instalação e artefatos estritamente locais
+.local/
+.stage/
+.pytest-tmp/
+.cache/
+
+# pdf2md - container build/test/scan
+.docker-config/
+.trivy-cache/
+.container-test/
+.container-scan.*
+.docker-build.log
+.trivy-*.txt

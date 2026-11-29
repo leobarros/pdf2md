@@ -1,0 +1,12 @@
+# Override para Podman rootless.
+#
+# Uso:
+#   PDF2MD_UID=$(id -u) PDF2MD_GID=$(id -g) \
+#     podman compose -f docker-compose.yml -f compose.podman.yml \
+#     run --rm pdf2md --help
+#
+# O keep-id mapeia o usuário do host para o mesmo UID/GID dentro do container,
+# permitindo ler a entrada e gravar a saída no bind mount sem rodar como root.
+services:
+  pdf2md:
+    userns_mode: "keep-id:uid=${PDF2MD_UID:-1000},gid=${PDF2MD_GID:-1000}"

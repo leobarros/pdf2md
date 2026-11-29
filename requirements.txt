@@ -1,0 +1,13 @@
+# Dependências de runtime do pdf2md.
+# Python 3.11+ (validado em Debian 13).
+#
+# PyMuPDF e pymupdf4llm são fixados em uma combinação testada. O
+# pymupdf4llm 0.2.9 exige pymupdf>=1.26.6; fixamos 1.26.7 para builds
+# reproduzíveis e para evitar a cadeia opcional de layout/onnxruntime
+# introduzida nas versões 2.x.
+pymupdf==1.26.7
+pymupdf4llm==0.2.9
+tabulate==0.10.0
+
+# Testes e empacotamento ficam em requirements-dev.txt para não inflar o
+# ambiente de produção com PyInstaller/pytest.

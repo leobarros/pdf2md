@@ -1,0 +1,33 @@
+# Docker Compose / Podman Compose
+#
+# Uso básico:
+#   PDF2MD_UID=$(id -u) PDF2MD_GID=$(id -g) docker compose run --rm pdf2md --help
+#   PDF2MD_UID=$(id -u) PDF2MD_GID=$(id -g) docker compose run --rm pdf2md manual.pdf
+#
+# O diretório atual é montado em /work. Ajuste PDF2MD_WORKDIR se necessário.
+# O container roda como o UID/GID informado para poder ler a entrada e escrever
+# a saída no bind mount, sem rodar como root.
+#
+# Podman rootless (quando disponível):
+#   podman run --rm --userns=keep-id \
+#     -v "$PWD:/work" -w /work pdf2md:local manual.pdf
+
+services:
+  pdf2md:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${PDF2MD_IMAGE:-pdf2md:local}
+    user: "${PDF2MD_UID:-1000}:${PDF2MD_GID:-1000}"
+    working_dir: /work
+    volumes:
+      - "${PDF2MD_WORKDIR:-.}:/work"
+    read_only: true
+    network_mode: none
+    tmpfs:
+      # O PyInstaller --onefile extrai o runtime para TMPDIR e precisa de exec.
+      - /tmp:rw,exec,nosuid,nodev,size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
