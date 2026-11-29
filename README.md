@@ -22,9 +22,11 @@ pdf2md/
 ├── docker-compose.yml     # execução segura via Docker/Podman Compose
 ├── compose.podman.yml     # override rootless para Podman
 ├── scripts/
-│   └── scan-container.sh  # scan Trivy (imagem + requirements)
+│   ├── scan-container.sh  # scan Trivy + limpeza
+│   └── test-container.sh  # smoke test + limpeza automática
 ├── .github/workflows/
-│   └── container.yml      # CI multi-arquitetura + scan
+│   ├── container.yml      # CI multi-arquitetura + scan
+│   └── dockerhub-description.yml  # README -> Docker Hub
 ├── THIRD_PARTY_NOTICES.md # licenças dos componentes da imagem
 ├── AGENTS.md              # políticas permanentes do projeto
 └── README.md
@@ -464,11 +466,11 @@ O GNU `split` e suas bibliotecas são copiados do builder para que
 ### Build
 
 ```bash
-# Atalho do Makefile
+# Atalho do Makefile: constrói e marca como nickolback/pdf2md:latest
 make container-build
 
 # Equivalente direto
-docker build -t pdf2md:local .
+docker build -t docker.io/nickolback/pdf2md:latest .
 ```
 
 Para ARM64, use buildx em uma máquina amd64 com QEMU configurado, ou faça o
@@ -484,20 +486,87 @@ O manifesto resultante é multi-arquitetura. A validação local deste projeto
 foi feita em `linux/amd64`; o host atual não possui emulação ARM64. Hosts de
 32 bits não conseguem executar essas imagens de 64 bits.
 
+### Publicar no Docker Hub
+
+A imagem de destino padrão é `docker.io/nickolback/pdf2md:latest`. O alvo
+`container-push` executa os testes, o scan de vulnerabilidades e então usa
+buildx para gerar o manifesto `amd64 + arm64` e enviar:
+
+```bash
+docker login
+docker buildx create --use --name pdf2md-builder  # se ainda não existir
+make container-push
+```
+
+O `docker buildx create` é necessário apenas quando o builder padrão não
+suporta múltiplas plataformas; Docker Desktop geralmente já inclui um builder
+adequado.
+
+Equivalente manual:
+
+```bash
+docker buildx build --sbom=true --provenance=mode=max \
+  --platform linux/amd64,linux/arm64 \
+  -t docker.io/nickolback/pdf2md:latest --push .
+```
+
+`make container-build` apenas constrói/marca localmente a imagem; não envia
+nada. Para usar outra conta ou tag:
+
+```bash
+make container-push CONTAINER_IMAGE=docker.io/outra-conta/pdf2md:latest
+```
+
+### README no Docker Hub
+
+O Docker Hub não sincroniza automaticamente o README do GitHub. Este projeto
+inclui o workflow
+[.github/workflows/dockerhub-description.yml](.github/workflows/dockerhub-description.yml),
+que envia o `README.md` para a **Overview** e atualiza a descrição curta do
+repositório `nickolback/pdf2md`.
+
+Configuração, uma única vez:
+
+1. Crie um Personal Access Token no Docker Hub em
+   <https://hub.docker.com/settings/security>. Use permissões de leitura,
+   escrita e exclusão, conforme exigido pela API de descrição.
+2. No GitHub, abra **Settings → Secrets and variables → Actions** e crie:
+   - `DOCKERHUB_USERNAME` = `nickolback`
+   - `DOCKERHUB_TOKEN` = o PAT criado
+3. Faça commit/push do workflow. Ele roda automaticamente quando o
+   `README.md` mudar na branch `main`.
+4. Para a primeira sincronização, execute manualmente em **Actions →
+   dockerhub-description → Run workflow**.
+
+O workflow usa a action
+[`peter-evans/dockerhub-description`](https://github.com/peter-evans/dockerhub-description)
+fixada por commit SHA e habilita `enable-url-completion`, para que links
+relativos do README funcionem na página do Docker Hub.
+
+O token fica somente nos Secrets do GitHub; nunca o coloque no repositório.
+O Docker Hub atualiza a página após o job terminar.
+
+O limite da Overview do Docker Hub é de 25.000 bytes. Este README tem cerca de
+23 KB; se ele crescer além do limite, a action trunca o conteúdo e emite um
+aviso. Nesse caso, crie um `DOCKERHUB.md` mais curto e altere
+`readme-filepath` no workflow.
+
 ### Execução direta
 
 ```bash
+IMAGE=docker.io/nickolback/pdf2md:latest
+
 # Ajuda
 docker run --rm -u "$(id -u):$(id -g)" \
-  -v "$PWD:/work" -w /work pdf2md:local --help
+  -v "$PWD:/work" -w /work "$IMAGE" --help
 
 # PDF -> Markdown
 docker run --rm -u "$(id -u):$(id -g)" \
-  -v "$PWD:/work" -w /work pdf2md:local manual.pdf -o manual.md
+  -v "$PWD:/work" -w /work "$IMAGE" manual.pdf -o manual.md
 
 # Fatiar um .md existente
 docker run --rm -u "$(id -u):$(id -g)" \
-  -v "$PWD:/work" -w /work pdf2md:local \
+  -v "$PWD:/work" -w /work "$IMAGE" \
   split manual.md --split-size 8M
 ```
 
@@ -508,7 +577,7 @@ docker run --rm --read-only --network none \
   --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m \
   --cap-drop ALL --security-opt no-new-privileges \
   -u "$(id -u):$(id -g)" \
-  -v "$PWD:/work" -w /work pdf2md:local --help
+  -v "$PWD:/work" -w /work "$IMAGE" --help
 ```
 
 O `tmpfs` precisa de `exec` porque o PyInstaller `--onefile` extrai o runtime
@@ -516,9 +585,13 @@ para `/tmp`. O restante do sistema de arquivos permanece somente leitura.
 
 ### Docker Compose
 
-O [docker-compose.yml](docker-compose.yml) monta o diretório atual em `/work`:
+O [docker-compose.yml](docker-compose.yml) usa a imagem
+`docker.io/nickolback/pdf2md:latest` do Docker Hub, sem build local, e monta o
+diretório atual em `/work`:
 
 ```bash
+docker compose pull
+
 PDF2MD_UID=$(id -u) PDF2MD_GID=$(id -g) \
   docker compose run --rm pdf2md --help
 
@@ -533,7 +606,7 @@ Variáveis:
 
 | Variável | Padrão | Uso |
 | --- | --- | --- |
-| `PDF2MD_IMAGE` | `pdf2md:local` | imagem usada pelo Compose |
+| `PDF2MD_IMAGE` | `docker.io/nickolback/pdf2md:latest` | imagem usada pelo Compose |
 | `PDF2MD_WORKDIR` | `.` | diretório do host montado em `/work` |
 | `PDF2MD_UID` | `1000` | UID usado para acessar o bind mount |
 | `PDF2MD_GID` | `1000` | GID usado para acessar o bind mount |
@@ -543,10 +616,11 @@ Variáveis:
 Build e execução rootless:
 
 ```bash
-podman build -t pdf2md:local .
+podman build -t docker.io/nickolback/pdf2md:latest .
 podman run --rm --userns=keep-id \
   --user "$(id -u):$(id -g)" \
-  -v "$PWD:/work:Z" -w /work pdf2md:local --help
+  -v "$PWD:/work:Z" -w /work \
+  docker.io/nickolback/pdf2md:latest --help
 ```
 
 Com Podman Compose, use o override [`compose.podman.yml`](compose.podman.yml):
@@ -576,6 +650,16 @@ make container-scan   # Trivy: imagem + requirements.txt
 O workflow [.github/workflows/container.yml](.github/workflows/container.yml)
 constrói a imagem amd64, executa os testes, roda o Trivy e valida o build
 multi-arquitetura `amd64 + arm64` com QEMU em CI.
+
+Os scripts de teste e scan removem a imagem do projeto ao final, inclusive em
+falha. Para não deixar nenhuma imagem da atividade na estação:
+
+```bash
+make container-clean       # imagem do projeto + temporários
+make container-clean-all   # bases Chainguard, Trivy, build cache e temporários
+```
+
+O `container-push` também executa a limpeza completa depois do push.
 
 O scan usa Trivy fixado por digest, com cache local, e falha com exit code
 diferente de zero para vulnerabilidades **HIGH/CRITICAL corrigíveis**.

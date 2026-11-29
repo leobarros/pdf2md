@@ -61,7 +61,10 @@ Requisitos permanentes para a imagem:
 - arquiteturas `linux/amd64` (Intel 64 bits) e `linux/arm64` (ARM 64 bits);
 - suporte a Docker, Docker Compose e Podman/Podman Compose;
 - imagem com scan de vulnerabilidades no fluxo de validação;
-- `make container-scan` deve passar para HIGH/CRITICAL corrigíveis.
+- `make container-scan` deve passar para HIGH/CRITICAL corrigíveis;
+- os arquivos Compose devem consumir a imagem publicada no Docker Hub
+  `docker.io/nickolback/pdf2md:latest`, sem build local;
+- `make container-push` publica o manifesto multi-arquitetura nesse destino.
 
 Limitação técnica registrada: **não há suporte a 32 bits**. O PyMuPDF não
 publica wheels Linux para i386/i686/armv7 e as imagens Chainguard são apenas
@@ -73,3 +76,18 @@ autorização explícita.
 A imagem usa PyInstaller no builder e um runtime Chainguard `glibc-dynamic`.
 O GNU `split` é copiado do builder com suas bibliotecas; a origem/licença está
 em `THIRD_PARTY_NOTICES.md`.
+
+## Limpeza obrigatória de testes
+
+Antes e depois de qualquer teste de container, remover arquivos temporários,
+redes e imagens criadas. Não deixar imagens de container ocupando espaço na
+estação de trabalho. Usar:
+
+```bash
+make container-clean       # imagem do projeto + temporários
+make container-clean-all   # também bases Chainguard, Trivy e caches
+```
+
+Os scripts de teste/scan removem a imagem do projeto ao final, inclusive em
+falha. Após a última validação, executar `make container-clean-all` e conferir
+com `docker images` que nenhuma imagem da atividade permaneceu.

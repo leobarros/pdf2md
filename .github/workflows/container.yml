@@ -39,13 +39,13 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: Build amd64
-        run: docker build -t pdf2md:local .
+        run: docker build -t docker.io/nickolback/pdf2md:latest .
 
       - name: Test container runtime
-        run: make container-test CONTAINER_IMAGE=pdf2md:local
+        run: make container-test CONTAINER_IMAGE=docker.io/nickolback/pdf2md:latest
 
       - name: Vulnerability scan
-        run: make container-scan CONTAINER_IMAGE=pdf2md:local
+        run: make container-scan CONTAINER_IMAGE=docker.io/nickolback/pdf2md:latest
 
       - name: Build multi-arch (amd64 + arm64)
         run: |

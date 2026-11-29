@@ -54,13 +54,14 @@ BIN := $(PROJECT_ROOT)/dist/$(APP)
 TARGET := $(INSTALL_DIR)/$(APP)
 
 CONTAINER_ENGINE ?= docker
-CONTAINER_IMAGE ?= pdf2md:local
+CONTAINER_IMAGE ?= docker.io/nickolback/pdf2md:latest
+CONTAINER_PLATFORMS ?= linux/amd64,linux/arm64
 CONTAINER_RUN_FLAGS ?= --read-only --network none \
 	--tmpfs /tmp:rw,exec,nosuid,nodev,size=256m \
 	--cap-drop ALL --security-opt no-new-privileges
 
 .PHONY: help setup check-python test build install uninstall clean clean-venv distclean \
-	container-build container-test container-scan
+	container-build container-test container-scan container-clean container-clean-all container-push
 
 help:
 	@printf '%s\n' \
@@ -75,6 +76,9 @@ help:
 		'  make container-build  Gera a imagem $(CONTAINER_IMAGE)' \
 		'  make container-test   Testa a imagem em runtime endurecido' \
 		'  make container-scan   Escaneia HIGH/CRITICAL com Trivy' \
+		'  make container-push   Testa, escaneia e envia multiarch ao Docker Hub' \
+		'  make container-clean  Remove imagem do projeto e temporários' \
+		'  make container-clean-all  Remove também bases/Trivy e caches' \
 		'  make clean       Remove artefatos de build/teste/cache' \
 		'  make clean-venv  Remove também o diretório .venv' \
 		'' \
@@ -88,12 +92,14 @@ help:
 		'  INSTALL_DIR=$(INSTALL_DIR)' \
 		'  CONTAINER_ENGINE=$(CONTAINER_ENGINE)' \
 		'  CONTAINER_IMAGE=$(CONTAINER_IMAGE)' \
+		'  CONTAINER_PLATFORMS=$(CONTAINER_PLATFORMS)' \
 		'' \
 		'Exemplos:' \
 		'  make test' \
 		'  make install' \
 		'  make install DESTDIR=$$PWD/.stage PREFIX=/usr/local   # teste sem sudo' \
-		'  make container-build && make container-scan'
+		'  make container-build && make container-scan' \
+		'  docker login && make container-push'
 
 # Valida a versão antes de criar o ambiente.
 check-python:
@@ -138,21 +144,40 @@ container-build:
 	$(CONTAINER_ENGINE) build -t "$(CONTAINER_IMAGE)" .
 
 container-test: container-build
-	@rm -rf "$(PROJECT_ROOT)/.container-test"
-	@mkdir -p "$(PROJECT_ROOT)/.container-test"
-	@printf 'linha um\nlinha dois\n%.0s' {1..300} > "$(PROJECT_ROOT)/.container-test/manual.md"
-	$(CONTAINER_ENGINE) run --rm $(CONTAINER_IMAGE) --version
-	$(CONTAINER_ENGINE) run --rm $(CONTAINER_IMAGE) -h >/dev/null
-	$(CONTAINER_ENGINE) run --rm $(CONTAINER_RUN_FLAGS) \
-		-u "$$(id -u):$$(id -g)" \
-		-v "$(PROJECT_ROOT)/.container-test:/work" -w /work \
-		"$(CONTAINER_IMAGE)" split manual.md --split-size 1K --quiet
-	@test -f "$(PROJECT_ROOT)/.container-test/manual_part_00.md"
-	@rm -rf "$(PROJECT_ROOT)/.container-test"
-	@echo "Imagem testada: $(CONTAINER_IMAGE)"
+	CONTAINER_ENGINE="$(CONTAINER_ENGINE)" \
+	CONTAINER_RUN_FLAGS="$(CONTAINER_RUN_FLAGS)" \
+	./scripts/test-container.sh "$(CONTAINER_IMAGE)"
 
 container-scan: container-build
-	CONTAINER_ENGINE="$(CONTAINER_ENGINE)" ./scripts/scan-container.sh "$(CONTAINER_IMAGE)"
+	CLEANUP_IMAGE=1 CONTAINER_ENGINE="$(CONTAINER_ENGINE)" \
+	./scripts/scan-container.sh "$(CONTAINER_IMAGE)"
+
+container-clean:
+	@rm -rf "$(PROJECT_ROOT)/.container-test" "$(PROJECT_ROOT)"/.container-scan.*
+	@$(CONTAINER_ENGINE) image rm -f "$(CONTAINER_IMAGE)" >/dev/null 2>&1 || true
+	@$(CONTAINER_ENGINE) network rm pdf2md_default >/dev/null 2>&1 || true
+	@echo "Imagem do projeto e temporários removidos."
+
+container-clean-all: container-clean
+	@for image in \
+		cgr.dev/chainguard/python:latest-dev \
+		cgr.dev/chainguard/python:latest \
+		cgr.dev/chainguard/glibc-dynamic:latest \
+		aquasec/trivy:latest; do \
+		$(CONTAINER_ENGINE) image rm -f "$$image" >/dev/null 2>&1 || true; \
+	done
+	@rm -rf "$(CACHE_DIR)/trivy" "$(PROJECT_ROOT)/.trivy-cache"
+	@$(CONTAINER_ENGINE) builder prune -af >/dev/null 2>&1 || true
+	@echo "Imagens de build/scan e caches de container removidos."
+
+container-push: container-test container-scan
+	@test -n "$(CONTAINER_IMAGE)" || { echo "erro: CONTAINER_IMAGE não definido" >&2; exit 1; }
+	@echo "Publicando $(CONTAINER_IMAGE) para $(CONTAINER_PLATFORMS)..."
+	$(CONTAINER_ENGINE) buildx build \
+		--platform "$(CONTAINER_PLATFORMS)" \
+		-t "$(CONTAINER_IMAGE)" \
+		--push .
+	@$(MAKE) --no-print-directory container-clean-all
 
 install: $(BIN)
 	@test -n "$(BINDIR)" || { echo "erro: BINDIR não definido" >&2; exit 1; }

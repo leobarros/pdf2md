@@ -6,13 +6,20 @@
 set -euo pipefail
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-IMAGE="${1:-pdf2md:local}"
+IMAGE="${1:-docker.io/nickolback/pdf2md:latest}"
 ENGINE="${CONTAINER_ENGINE:-docker}"
 TRIVY_IMAGE="${TRIVY_IMAGE:-aquasec/trivy:latest@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb}"
 VOLUME_SUFFIX="${VOLUME_SUFFIX:-}"
 CACHE_DIR="$ROOT/.cache/trivy"
+CLEANUP_IMAGE="${CLEANUP_IMAGE:-0}"
 WORK_DIR="$(mktemp -d "$ROOT/.container-scan.XXXXXX")"
-trap 'rm -rf "$WORK_DIR"' EXIT
+cleanup() {
+    rm -rf "$WORK_DIR"
+    if [ "$CLEANUP_IMAGE" = "1" ]; then
+        "$ENGINE" image rm -f "$IMAGE" >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup EXIT
 
 if ! command -v "$ENGINE" >/dev/null 2>&1; then
     echo "erro: engine '$ENGINE' não encontrado no PATH" >&2

@@ -9,4 +9,5 @@
 # permitindo ler a entrada e gravar a saída no bind mount sem rodar como root.
 services:
   pdf2md:
+    image: "${PDF2MD_IMAGE:-docker.io/nickolback/pdf2md:latest}"
     userns_mode: "keep-id:uid=${PDF2MD_UID:-1000},gid=${PDF2MD_GID:-1000}"

@@ -1,6 +1,10 @@
 # Docker Compose / Podman Compose
 #
+# A imagem é obtida do Docker Hub (nickolback/pdf2md:latest). O compose não
+# constrói localmente; para publicar, use o Dockerfile/buildx.
+#
 # Uso básico:
+#   docker compose pull
 #   PDF2MD_UID=$(id -u) PDF2MD_GID=$(id -g) docker compose run --rm pdf2md --help
 #   PDF2MD_UID=$(id -u) PDF2MD_GID=$(id -g) docker compose run --rm pdf2md manual.pdf
 #
@@ -10,14 +14,11 @@
 #
 # Podman rootless (quando disponível):
 #   podman run --rm --userns=keep-id \
-#     -v "$PWD:/work" -w /work pdf2md:local manual.pdf
+#     -v "$PWD:/work" -w /work docker.io/nickolback/pdf2md:latest manual.pdf
 
 services:
   pdf2md:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: ${PDF2MD_IMAGE:-pdf2md:local}
+    image: "${PDF2MD_IMAGE:-docker.io/nickolback/pdf2md:latest}"
     user: "${PDF2MD_UID:-1000}:${PDF2MD_GID:-1000}"
     working_dir: /work
     volumes:
