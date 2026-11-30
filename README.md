@@ -526,12 +526,15 @@ publica automaticamente no Docker Hub a cada push para `main`:
 
 ```text
 docker.io/nickolback/pdf2md:latest
-docker.io/nickolback/pdf2md:sha-<short-sha>
+docker.io/nickolback/pdf2md:<short-sha>
 ```
 
 - `latest` é móvel e aponta para o último push da `main`;
-- `sha-<short-sha>` identifica o commit exato (7 caracteres);
+- `<short-sha>` identifica o commit exato (7 caracteres);
 - o label OCI `org.opencontainers.image.revision` contém o SHA completo;
+- o workflow envia primeiro a tag `<short-sha>` e, depois, promove o mesmo
+  manifesto multi-arquitetura para `latest` via `docker buildx imagetools create`;
+  assim a `latest` é a atualização mais recente exibida na página do Docker Hub;
 - pull requests executam build/test/scan, mas **não** publicam;
 - o workflow manual (`workflow_dispatch`) publica somente se rodar na `main`;
 - as imagens são multi-arquitetura `linux/amd64` + `linux/arm64`.
@@ -539,9 +542,9 @@ docker.io/nickolback/pdf2md:sha-<short-sha>
 Para usar uma imagem presa a um commit:
 
 ```bash
-docker pull docker.io/nickolback/pdf2md:sha-abc1234
+docker pull docker.io/nickolback/pdf2md:8f3a1c2
 
-PDF2MD_IMAGE=docker.io/nickolback/pdf2md:sha-abc1234 \
+PDF2MD_IMAGE=docker.io/nickolback/pdf2md:8f3a1c2 \
   docker compose pull
 ```
 

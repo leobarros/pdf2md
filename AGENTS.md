@@ -65,7 +65,7 @@ Requisitos permanentes para a imagem:
 - os arquivos Compose devem consumir a imagem publicada no Docker Hub
   `docker.io/nickolback/pdf2md:latest`, sem build local;
 - `make container-push` publica o manifesto multi-arquitetura nesse destino;
-- o workflow de CI publica `latest` e `sha-<short-sha>` na `main` somente
+- o workflow de CI publica `latest` e `<short-sha>` na `main` somente
   depois de build, testes e scan passarem.
 
 Limitação técnica registrada: **não há suporte a 32 bits**. O PyMuPDF não
